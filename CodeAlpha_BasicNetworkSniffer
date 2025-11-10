@@ -1,0 +1,110 @@
+# network_sniffer.py
+#
+# Prerequisite: You must install scapy:
+# pip install scapy
+#
+# NOTE: Running a packet sniffer typically requires elevated privileges (sudo/Administrator).
+# On Linux/macOS, run with: sudo python3 network_sniffer.py
+
+from scapy.all import sniff, IP, TCP, UDP, ICMP, Raw
+import sys
+
+def packet_callback(packet):
+    """
+    Processes each captured packet, extracts relevant information (IP, Protocol, Payload),
+    and displays it to the console.
+    """
+    try:
+        # Check if the packet has an IP layer (most network traffic does)
+        if IP in packet:
+            ip_layer = packet[IP]
+            protocol = ip_layer.proto # Get the protocol number
+
+            # Map common protocol numbers to names
+            if protocol == 6:
+                protocol_name = "TCP"
+            elif protocol == 17:
+                protocol_name = "UDP"
+            elif protocol == 1:
+                protocol_name = "ICMP"
+            else:
+                protocol_name = str(protocol)
+
+            print("\n" + "="*70)
+            print(f"[*] New Packet Captured | Protocol: {protocol_name}")
+            print("="*70)
+
+            # Display IP information
+            print(f" Source IP: {ip_layer.src}")
+            print(f" Destination IP: {ip_layer.dst}")
+            print(f" TTL: {ip_layer.ttl}")
+
+            # Display Protocol-specific information and Payload
+            payload_data = None
+
+            if TCP in packet:
+                tcp_layer = packet[TCP]
+                print(f" TCP Source Port: {tcp_layer.sport}")
+                print(f" TCP Dest Port: {tcp_layer.dport}")
+                print(f" TCP Flags: {tcp_layer.flags}")
+
+                # Check for raw payload data
+                if Raw in packet:
+                    payload_data = packet[Raw].load
+
+            elif UDP in packet:
+                udp_layer = packet[UDP]
+                print(f" UDP Source Port: {udp_layer.sport}")
+                print(f" UDP Dest Port:  {udp_layer.dport}")
+
+                if Raw in packet:
+                    payload_data = packet[Raw].load
+
+            elif ICMP in packet:
+                icmp_layer = packet[ICMP]
+                print(f" ICMP Type: {icmp_layer.type}")
+                print(f" ICMP Code: {icmp_layer.code}")
+
+            # Display Payload (if available)
+            if payload_data:
+                # Try to decode the payload, only showing the first 50 bytes
+                try:
+                    decoded_payload = payload_data.decode('utf-8', errors='ignore')
+                    display_payload = decoded_payload[:50].replace('\n', '')
+                    if len(decoded_payload) > 50:
+                        display_payload += "..."
+                    print(f" Payload (Text): '{display_payload}'")
+                except Exception:
+                    # If decoding fails, show raw bytes as hex
+                    print(f" Payload (Hex):  {payload_data.hex()[:100]}...")
+
+    except Exception as e:
+        # Catch unexpected errors during packet processing
+        print(f"[!] An error occurred while processing packet: {e}", file=sys.stderr)
+
+def main():
+    """
+    Main function to initialize and start the network sniffer.
+    """
+    print("--- Basic Network Sniffer Initialized --")
+    print("Sniffing for the next 10 packets. Press Ctrl+C to stop early.")
+
+    # Start sniffing packets
+    # count=10 stops after 10 packets
+    # prn=packet_callback specifies the function to call for each packet
+    # store=0 prevents scapy from storing packets in memory (more efficient)
+    try:
+        sniff(
+            count=10,
+            prn=packet_callback,
+            store=0
+            # To specify an interface (e.g., 'eth0' or 'Wi-Fi'), uncomment the line below:
+            # iface="eth0"
+        )
+    except Exception as e:
+        print(f"\n[CRITICAL ERROR] Failed to start sniffing. Is 'scapy' installed and are you running with sudo/admin privileges? Error: {e}", file=sys.stderr)
+
+    print("\n--- Sniffing Complete (10 packets captured) ---")
+
+if __name__ == "__main__":
+    main()
